@@ -73,14 +73,7 @@ jobs:
         run: python watchlist_report.py --db Ezmoney/etf_data.db --out docs/watchlist.html
         timeout-minutes: 5
 
-      # 產生 rotation.html（否則乾淨覆蓋部署會把它洗掉，造成 404）
-      # --from-db-only: 只照 DB 最新列渲染,不抓 Yahoo、不寫 DB。rotation 的即時
-      # 更新由 rotation-signal.yml 負責;這裡只需一份一致頁避免 404。
-      - name: Generate rotation report
-        run: python rotation_report.py --db Ezmoney/etf_data.db --out docs/rotation.html --from-db-only
-        timeout-minutes: 5
-
-      # 上傳更新後的 DB 回 R2（含 rotation_history）
+      # 上傳更新後的 DB 回 R2
       - name: Upload DB to R2
         run: python scripts/r2_sync.py upload Ezmoney/etf_data.db etf_data.db
 
@@ -121,4 +114,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-        
