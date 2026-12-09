@@ -8,9 +8,84 @@ import sys, json, math
 import pandas as pd
 import numpy as np
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-from rotation_strategy import determine_alloc_bb_regime
 from ta_classify import classify
 from ta_indicators import calc_indicators
+
+# ---- BB-Regime (migrated from rotation_strategy.py) ----
+BB_WINDOW = 20
+BB_STD = 2.0
+SLOPE_THRESH = 0.1
+
+
+def _pop_std(values: list[float], mean: float) -> float:
+    """Population (N-denominator) standard deviation."""
+    n = len(values)
+    if n == 0:
+        return 0.0
+    var = sum((x - mean) ** 2 for x in values) / n
+    return math.sqrt(var)
+
+
+def determine_alloc_bb_regime(
+    closes: list[float],
+    i: int,
+    bb_window: int = BB_WINDOW,
+    bb_std: float = BB_STD,
+    slope_thresh: float = SLOPE_THRESH,
+) -> float:
+    """
+    BB-Regime strategy: regime-gated, BB-position-proportional target equity pct.
+
+    Uses only closes[<=.i] (no look-ahead). Returns target equity percentage
+    in [0, 100]. NO deadband applied — deadband + transaction cost live in
+    the backtest loop.
+    """
+    if i < bb_window or i >= len(closes):
+        return 50.0
+
+    seg_now = closes[i - bb_window + 1: i + 1]
+    seg_prev = closes[i - bb_window: i]
+    if len(seg_now) != bb_window or len(seg_prev) != bb_window:
+        return 50.0
+
+    ma20_i = sum(seg_now) / bb_window
+    ma20_prev = sum(seg_prev) / bb_window
+
+    if ma20_prev == 0:
+        slope = 0.0
+    else:
+        slope = (ma20_i - ma20_prev) / ma20_prev * 100
+
+    if slope < -slope_thresh:
+        regime = "down"
+    elif slope > slope_thresh:
+        regime = "up"
+    else:
+        regime = "flat"
+
+    if regime == "down":
+        return 0.0
+
+    m = ma20_i
+    sd = _pop_std(seg_now, m)
+    if sd == 0:
+        return 50.0
+    upper = m + bb_std * sd
+    lower = m - bb_std * sd
+    if upper == lower:
+        return 50.0
+    pos = (closes[i] - lower) / (upper - lower)
+
+    if pos <= 0:
+        target = 0.0
+    elif pos <= 0.5:
+        target = (pos / 0.5) * 50.0
+    elif pos <= 1.0:
+        target = 50.0 + ((pos - 0.5) / 0.5) * 35.0
+    else:
+        target = 100.0 if regime == "up" else 85.0
+
+    return float(target)
 
 # ---- inline ADX (avoid importing timing_test which runs its own backtest) ----
 def rma(x, period):
