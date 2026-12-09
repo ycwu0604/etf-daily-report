@@ -16,7 +16,7 @@ import html
 import os
 import requests
 
-from rotation_strategy import MOM_WINDOW
+MOM_WINDOW = 3  # was: from rotation_strategy import MOM_WINDOW
 
 TELEGRAM_API = "https://api.telegram.org/bot{token}/sendMessage"
 
